@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GameShelf | Your Library, Everywhere</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root { --primary: #6366f1; --bg-dark: #0f172a; --bg-card: rgba(255, 255, 255, 0.05); --text-main: #f8fafc; --text-dim: #94a3b8; --glass: rgba(255, 255, 255, 0.1); }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg-dark); color: var(--text-main); line-height: 1.6; overflow-x: hidden; }
+        .glow { position: fixed; top: -10%; left: 50%; transform: translateX(-50%); width: 600px; height: 600px; background: radial-gradient(circle, rgba(99, 102, 241, 0.15) 0%, rgba(15, 23, 42, 0) 70%); z-index: -1; }
+        nav { position: fixed; top: 0; width: 100%; padding: 1.5rem 10%; display: flex; justify-content: space-between; align-items: center; background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(10px); border-bottom: 1px solid var(--glass); z-index: 1000; }
+        .logo { font-weight: 800; font-size: 1.5rem; text-decoration: none; color: var(--text-main); display: flex; align-items: center; gap: 10px; }
+        .nav-links a { color: var(--text-dim); text-decoration: none; margin-left: 2rem; font-size: 0.9rem; font-weight: 600; transition: 0.3s; }
+        .nav-links a:hover { color: var(--primary); }
+        .btn-download { background: var(--primary); color: white; padding: 0.6rem 1.2rem; border-radius: 50px; text-decoration: none; font-weight: 600; font-size: 0.85rem; }
+        header { padding: 140px 10% 60px; text-align: center; }
+        .badge { background: rgba(99, 102, 241, 0.1); color: var(--primary); padding: 5px 15px; border-radius: 20px; font-size: 0.75rem; font-weight: 800; text-transform: uppercase; margin-bottom: 20px; display: inline-block; }
+        h1 { font-size: clamp(2.5rem, 8vw, 4rem); font-weight: 800; line-height: 1.1; margin-bottom: 25px; }
+        h1 span { color: var(--primary); }
+        .hero-p { color: var(--text-dim); font-size: 1.2rem; max-width: 700px; margin: 0 auto 40px; }
+        .hero-btns { display: flex; justify-wrap: center; justify-content: center; gap: 20px; }
+        .btn-outline { border: 1px solid var(--glass); color: var(--text-main); padding: 0.8rem 2rem; border-radius: 12px; text-decoration: none; display: flex; align-items: center; gap: 10px; background: var(--bg-card); transition: 0.3s; }
+        .btn-outline:hover { background: rgba(255,255,255,0.1); transform: translateY(-3px); }
+        .screenshots { padding: 40px 10%; display: flex; justify-content: center; gap: 20px; overflow-x: auto; scrollbar-width: none; }
+        .screenshots::-webkit-scrollbar { display: none; }
+        .screenshot-img { height: 450px; flex: 0 0 auto; border-radius: 20px; border: 1px solid var(--glass); box-shadow: 0 20px 40px rgba(0,0,0,0.4); transition: 0.3s; }
+        .screenshot-img:hover { transform: translateY(-10px); }
+        .features, .stores, .download-options { padding: 80px 10%; }
+        .section-title { text-align: center; margin-bottom: 50px; }
+        .section-title h2 { font-size: 2.5rem; margin-bottom: 10px; }
+        .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 30px; }
+        .card { background: var(--bg-card); padding: 40px; border-radius: 24px; border: 1px solid var(--glass); transition: 0.3s; }
+        .card:hover { border-color: var(--primary); }
+        .card i { font-size: 2rem; color: var(--primary); margin-bottom: 20px; display: block; }
+        .store-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 20px; }
+        .store-item { background: var(--bg-card); padding: 30px; border-radius: 20px; text-align: center; border: 1px solid var(--glass); }
+        .store-item i { font-size: 2.5rem; margin-bottom: 15px; display: block; }
+        .download-container { display: flex; justify-content: center; gap: 30px; flex-wrap: wrap; }
+        .dl-card { background: var(--bg-card); padding: 40px; border-radius: 24px; border: 1px solid var(--glass); width: 300px; text-decoration: none; color: inherit; transition: 0.3s; text-align: center; }
+        .dl-card:hover { transform: translateY(-10px); border-color: var(--primary); }
+        .dl-card i { font-size: 3rem; color: var(--primary); margin-bottom: 20px; display: block; }
+        footer { padding: 50px 10%; text-align: center; border-top: 1px solid var(--glass); color: var(--text-dim); }
+        @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } .screenshot-img { height: 350px; } }
+        @media (max-width: 768px) { nav { padding: 1rem 5%; } .nav-links { display: none; } header { padding: 120px 5% 60px; } }
+    </style>
+</head>
+<body>
+    <div class="glow"></div>
+    <nav>
+        <a href="#" class="logo"><i class="fas fa-gamepad" style="color: var(--primary);"></i> GameShelf</a>
+        <div class="nav-links">
+            <a href="#features">Features</a>
+            <a href="#stores">Stores</a>
+            <a href="https://github.com/zachvlat/gameshelf" target="_blank">GitHub</a>
+        </div>
+        <a href="https://play.google.com/store/apps/details?id=com.zachvlat.gamelibrary" class="btn-download">Get App</a>
+    </nav>
+    <header>
+        <span class="badge">Android Native App</span>
+        <h1>Your game library <br><span>inside your phone.</span></h1>
+        <p class="hero-p">Aggregate your Epic Games, GOG, Amazon, and Steam libraries into one beautiful, unified dashboard.</p>
+        <div class="hero-btns">
+            <a href="https://play.google.com/store/apps/details?int=com.zachvlat.gamelibrary" class="btn-outline"><i class="fab fa-google-play"></i> Google Play</a>
+            <a href="https://github.com/zachvlat/gameshelf" class="btn-outline"><i class="fab fa-github"></i> View Source</a>
+        </div>
+    </header>
+    <section class="screenshots">
+        <img src="https://raw.githubusercontent.com/zachvlat/gameshelf/refs/heads/android-native-nonplaynite/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" class="screenshot-img" alt="1">
+        <img src="https://raw.githubusercontent.com/zachvlat/gameshelf/refs/heads/android-native-nonplaynite/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" class="screenshot-img" alt="2">
+        <img src="https://raw.githubusercontent.com/zachvlat/gameshelf/refs/heads/android-native-nonplaynite/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" class="screenshot-img" alt="3">
+    </section>
+    <section id="features" class="features">
+        <div class="section-title"><h2>Powerful Features</h2><p>Built with modern Android technologies</p></div>
+        <div class="grid">
+            <div class="card"><i class="fas fa-bolt"></i><h3>High Performance</h3><p>Built with Jetpack Compose and Room for lightning-fast browsing.</p></div>
+            <div class="card"><i class="fas fa-lock"></i><h3>Secure Auth</h3><p>Authentication via secure in-app WebView popups.</p></div>
+            <div class="card"><i class="fas fa-palette"></i><h3>Dynamic UI</h3><p>Features Material 3 dynamic coloring for your wallpaper.</p></div>
+        </div>
+    </section>
+    <section id="stores" class="stores">
+        <div class="section-title"><h2>Supported Stores</h2><p>Everything you own, in one place.</p></div>
+        <div class="store-grid">
+            <div class="store-item"><i class="fab fa-steam"></i><span>Steam</span></div>
+            <div class="store-item"><i class="fas fa-bolt"></i><span>Epic Games</span></div>
+            <div class="store-item"><i class="fas fa-rocket"></i><span>GOG</span></div>
+            <div class="store-item"><i class="fab fa-amazon"></i><span>Amazon</span></div>
+            <div class="store-item"><i class="fas fa-store"></i><span>Itch.io</span></div>
+        </div>
+    </section>
+    <section class="download-options">
+        <div class="section-title"><h2>Download & Install</h2><p>Choose your preferred method.</p></div>
+        <div class="download-container">
+            <a href="https://play.google.com/store/apps/details?id=com.zachvlat.gamelibrary" class="dl-card"><i class="fab fa-google-play"></i><h3>Google Play</h3><p>Official release for all Android devices.</p></a>
+            <a href="https://github.com/zachvlat/gameshelf" class="dl-card"><i class="fas fa-download"></i><h3>Obtainium</h3><p>Seamless, automated updates from GitHub.</p></a>
+        </div>
+    </section>
+    <footer><p>&copy; 2026 zachvlat. Licensed under GPL-3.0.</p></footer>
+</body>
+</html>
