@@ -55,6 +55,36 @@ data class CachedGame(
     @ColumnInfo(name = "is_mac_native")
     val isMacNative: Boolean,
 
+    @ColumnInfo(name = "playtime_minutes")
+    val playtimeMinutes: Int? = null,
+
+    @ColumnInfo(name = "playtime_text")
+    val playtimeText: String? = null,
+
+    @ColumnInfo(name = "last_played_text")
+    val lastPlayedText: String? = null,
+
+    @ColumnInfo(name = "rating")
+    val rating: Int? = null,
+
+    @ColumnInfo(name = "platforms")
+    val platforms: String? = null,
+
+    @ColumnInfo(name = "game_modes")
+    val gameModes: String? = null,
+
+    @ColumnInfo(name = "themes")
+    val themes: String? = null,
+
+    @ColumnInfo(name = "time_to_beat_hastily_minutes")
+    val timeToBeatHastilyMinutes: Int? = null,
+
+    @ColumnInfo(name = "time_to_beat_normally_minutes")
+    val timeToBeatNormallyMinutes: Int? = null,
+
+    @ColumnInfo(name = "time_to_beat_completely_minutes")
+    val timeToBeatCompletelyMinutes: Int? = null,
+
     @ColumnInfo(name = "last_fetched_at")
     val lastFetchedAt: Long
 )

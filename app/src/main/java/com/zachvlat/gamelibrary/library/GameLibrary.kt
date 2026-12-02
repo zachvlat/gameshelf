@@ -2,11 +2,14 @@ package com.zachvlat.gamelibrary.library
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.webkit.CookieManager
+import android.webkit.WebStorage
 import com.zachvlat.gamelibrary.BuildConfig
 import com.zachvlat.gamelibrary.library.auth.EncryptedTokenStorage
 import com.zachvlat.gamelibrary.library.auth.TokenStorage
 import com.zachvlat.gamelibrary.library.cache.AppDatabase
 import com.zachvlat.gamelibrary.library.cache.LibraryCache
+import com.zachvlat.gamelibrary.library.cache.mergeMissingFrom
 import com.zachvlat.gamelibrary.library.model.GameInfo
 import com.zachvlat.gamelibrary.library.model.NowPlayingInfo
 import com.zachvlat.gamelibrary.library.model.Store
@@ -36,7 +39,6 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 class GameLibrary private constructor(
@@ -51,7 +53,6 @@ class GameLibrary private constructor(
     val steam: SteamStoreClient,
     val itch: ItchStoreClient,
     val ea: EaStoreClient,
-    val manual: ManualStoreClient,
     val ubisoft: UbisoftStoreClient,
     val igdb: IgdbClient
 ) {
@@ -115,6 +116,8 @@ class GameLibrary private constructor(
         return completedPrefs.getStringSet("completed", emptySet()) ?: emptySet()
     }
 
+    val manual = ManualStoreClient { cache }
+
     val allClients: Map<Store, StoreClient> = mapOf(
         Store.EPIC to epic,
         Store.GOG to gog,
@@ -126,64 +129,80 @@ class GameLibrary private constructor(
         Store.UBISOFT to ubisoft
     )
 
-    private val enrichedGames = mutableMapOf<String, GameInfo>()
+    private val enrichedGames = java.util.concurrent.ConcurrentHashMap<String, GameInfo>()
 
     suspend fun enrichGame(game: GameInfo): GameInfo {
         if (!igdb.isConfigured()) return game
         val key = "${game.store.name}:${game.appName}"
         enrichedGames[key]?.let { return it }
-        val enriched = try {
-            igdb.enrichOne(game)
+        val cached = try {
+            cache.getGame(game.store, game.appName)
         } catch (_: Exception) {
-            game
+            null
+        }
+        val base = game.mergeMissingFrom(cached)
+        val enriched = try {
+            igdb.enrichOne(base, includeTimeToBeat = true)
+        } catch (_: Exception) {
+            base
         }
         enrichedGames[key] = enriched
-        if (enriched != game) {
+        if (enriched != base) {
             cache.updateGame(enriched)
         }
         return enriched
     }
 
-    private suspend fun fetchAndCache(store: Store, client: StoreClient): List<GameInfo> {
+    private suspend fun fetchAndCache(
+        store: Store,
+        client: StoreClient,
+        awaitEnrichment: Boolean = false
+    ): List<GameInfo> {
         val games = client.refreshLibrary()
         if (games.isEmpty()) return games
-        cache.cacheGames(store, games)
-        backgroundScope.launch {
-            val enriched = try {
-                igdb.enrich(games)
-            } catch (_: Exception) {
-                games
+        val cached = cache.cacheGames(store, games)
+        if (!igdb.isConfigured()) return cached
+        if (awaitEnrichment) {
+            return cached.map { game ->
+                enrichOneSafely(game).also {
+                    if (it != game) {
+                        cache.updateGame(it)
+                        enrichedGames["${store.name}:${game.appName}"] = it
+                    }
+                }
             }
-            cache.cacheGames(store, enriched)
         }
-        return games
+        backgroundScope.launch {
+            for (game in cached) {
+                try {
+                    val enriched = igdb.enrichOne(game, includeTimeToBeat = true)
+                    // Only touch rows that still belong to this store and are still logged in.
+                    if (enriched != game && cache.hasGame(store, game.appName) && client.isLoggedIn()) {
+                        cache.updateGame(enriched)
+                        enrichedGames["${store.name}:${game.appName}"] = enriched
+                    }
+                } catch (_: Exception) {
+                }
+            }
+        }
+        return cached
+    }
+
+    private suspend fun enrichOneSafely(game: GameInfo): GameInfo {
+        return try {
+            igdb.enrichOne(game, includeTimeToBeat = true)
+        } catch (_: Exception) {
+            game
+        }
     }
 
     fun getClient(store: Store): StoreClient = allClients[store]
         ?: throw IllegalArgumentException("Unknown store: $store")
 
-    suspend fun getAllGames(forceRefresh: Boolean = false): Map<Store, List<GameInfo>> {
-        if (!forceRefresh) {
-            val cached = cache.getCachedAllGames()
-            if (cached != null) return cached
-        }
-
-        val result = mutableMapOf<Store, List<GameInfo>>()
-        for ((store, client) in allClients) {
-            try {
-                if (client.isLoggedIn()) {
-                    val games = fetchAndCache(store, client)
-                    result[store] = games
-                }
-            } catch (_: Exception) {
-            }
-        }
-        return result
-    }
-
     suspend fun getGamesForStore(
         store: Store,
-        forceRefresh: Boolean = false
+        forceRefresh: Boolean = false,
+        awaitEnrichment: Boolean = false
     ): List<GameInfo> {
         if (!forceRefresh) {
             val cached = cache.getCachedGames(store)
@@ -191,7 +210,7 @@ class GameLibrary private constructor(
         }
 
         val client = getClient(store)
-        val games = fetchAndCache(store, client)
+        val games = fetchAndCache(store, client, awaitEnrichment)
         if (games.isNotEmpty()) {
             return games
         }
@@ -211,31 +230,31 @@ class GameLibrary private constructor(
             } catch (_: Exception) { }
         }
         cache.invalidateAll()
+        clearWebSessions()
     }
 
     suspend fun logout(store: Store) {
         getClient(store).logout()
         cache.invalidate(store)
+        clearWebSessions()
+    }
+
+    private fun clearWebSessions() {
+        CookieManager.getInstance().removeAllCookies(null)
+        CookieManager.getInstance().flush()
+        WebStorage.getInstance().deleteAllData()
     }
 
     suspend fun addManualGame(game: GameInfo) {
-        val existing = cache.getCachedGames(Store.MANUAL, ttlMs = Long.MAX_VALUE) ?: emptyList()
-        cache.cacheGames(Store.MANUAL, existing + game)
+        cache.updateGame(game)
     }
 
     suspend fun updateManualGame(game: GameInfo) {
-        val existing = cache.getCachedGames(Store.MANUAL, ttlMs = Long.MAX_VALUE) ?: emptyList()
-        cache.cacheGames(Store.MANUAL, existing.filter { it.appName != game.appName } + game)
+        cache.updateGame(game)
     }
 
     suspend fun deleteManualGame(appName: String) {
-        val games = cache.getCachedGames(Store.MANUAL, ttlMs = Long.MAX_VALUE) ?: return
-        cache.cacheGames(Store.MANUAL, games.filter { it.appName != appName })
-    }
-
-    fun destroy() {
-        backgroundScope.cancel()
-        httpClient.close()
+        cache.deleteGame(Store.MANUAL, appName)
     }
 
     fun recreateCache(context: Context) {
@@ -287,10 +306,9 @@ class GameLibrary private constructor(
                 gog = GogStoreClient(httpClient, tokenStorage),
                 amazon = AmazonStoreClient(httpClient, tokenStorage),
                 steam = SteamStoreClient(httpClient, tokenStorage),
-                itch = ItchStoreClient(httpClient, tokenStorage),
-                ea = EaStoreClient(httpClient, tokenStorage),
-                manual = ManualStoreClient(cache),
-                ubisoft = UbisoftStoreClient(httpClient, tokenStorage),
+                itch = ItchStoreClient(tokenStorage),
+                ea = EaStoreClient(tokenStorage),
+                ubisoft = UbisoftStoreClient(tokenStorage),
                 igdb = IgdbClient(
                     httpClient = httpClient,
                     clientId = BuildConfig.TWITCH_CLIENT_ID,

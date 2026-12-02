@@ -4,6 +4,7 @@ import android.util.Log
 import com.zachvlat.gamelibrary.library.model.GameInfo
 import com.zachvlat.gamelibrary.library.model.Store
 import com.zachvlat.gamelibrary.library.util.IgdbConstants
+import com.zachvlat.gamelibrary.library.util.secondsToMinutes
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.header
@@ -20,6 +21,7 @@ import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import kotlin.math.roundToInt
 
 class IgdbClient(
     private val httpClient: HttpClient,
@@ -31,6 +33,14 @@ class IgdbClient(
         private const val MIN_REQUEST_INTERVAL_MS = 250L
         private val dateFormatter: DateTimeFormatter =
             DateTimeFormatter.ofPattern("yyyy-MM-dd").withZone(ZoneOffset.UTC)
+
+        internal fun pickBestMatch(results: List<IgdbGame>, title: String): IgdbGame? {
+            if (results.isEmpty()) return null
+            return results.firstOrNull { it.name?.equals(title, ignoreCase = true) == true }
+                ?: results.firstOrNull { it.name?.contains(title, ignoreCase = true) == true }
+                ?: results.firstOrNull { title.contains(it.name ?: "", ignoreCase = true) }
+                ?: results.first()
+        }
     }
 
     fun isConfigured(): Boolean = clientId.isNotBlank() && clientSecret.isNotBlank()
@@ -68,39 +78,34 @@ class IgdbClient(
         return token.access_token
     }
 
-    suspend fun enrich(games: List<GameInfo>): List<GameInfo> {
-        if (!isConfigured()) return games
-        return games.map { game ->
-            try {
-                enrichOne(game)
-            } catch (e: Exception) {
-                Log.w(TAG, "Enrich failed for '${game.title}': ${e.message}")
-                game
-            }
-        }
+    suspend fun enrichOne(game: GameInfo, includeTimeToBeat: Boolean = false): GameInfo {
+        if (game.isComplete() && (!includeTimeToBeat || game.hasTimeToBeat())) return game
+        val igdbGame = searchGame(game.title) ?: return game
+        val enriched = game.mergeFromIgdb(igdbGame)
+        if (!includeTimeToBeat || enriched.hasTimeToBeat()) return enriched
+        val timeToBeat = fetchTimeToBeat(igdbGame.id)
+        return enriched.withTimeToBeat(timeToBeat)
     }
 
-    suspend fun enrichOne(game: GameInfo): GameInfo {
-        if (game.isComplete()) return game
-        val igdbGame = searchGame(game.title) ?: return game
-        return game.mergeFromIgdb(igdbGame)
+    private suspend fun postQuery(url: String, query: String): HttpResponse {
+        val token = getAccessToken()
+        acquireRateSlot()
+        return httpClient.post(url) {
+            header("Client-ID", clientId)
+            header("Authorization", "Bearer $token")
+            contentType(ContentType.Text.Plain)
+            setBody(query)
+        }
     }
 
     private suspend fun searchGame(title: String): IgdbGame? {
         return try {
-            val token = getAccessToken()
-            acquireRateSlot()
             val query = buildString {
-                append("fields name, summary, first_release_date, cover.url, involved_companies.company.name, involved_companies.developer, genres.name; ")
+                append("fields id, name, summary, first_release_date, cover.url, involved_companies.company.name, involved_companies.developer, genres.name, platforms.name, game_modes.name, themes.name, rating, aggregated_rating; ")
                 append("search \"${title.replace("\"", "")}\"; ")
-                append("limit 5;")
+                append("limit 20;")
             }
-            val response: HttpResponse = httpClient.post(IgdbConstants.GAMES_API) {
-                header("Client-ID", clientId)
-                header("Authorization", "Bearer $token")
-                contentType(ContentType.Text.Plain)
-                setBody(query)
-            }
+            val response = postQuery(IgdbConstants.GAMES_API, query)
             if (!response.status.isSuccess()) return null
             val results: List<IgdbGame> = response.body()
             pickBestMatch(results, title)
@@ -110,17 +115,37 @@ class IgdbClient(
         }
     }
 
-    private fun pickBestMatch(results: List<IgdbGame>, title: String): IgdbGame? {
-        if (results.isEmpty()) return null
-        return results.firstOrNull { it.name?.equals(title, ignoreCase = true) == true }
-            ?: results.firstOrNull { it.name?.contains(title, ignoreCase = true) == true }
-            ?: results.firstOrNull { title.contains(it.name ?: "", ignoreCase = true) }
-            ?: results.first()
+    private suspend fun fetchTimeToBeat(gameId: Long): IgdbTimeToBeat? {
+        if (gameId <= 0) return null
+        return try {
+            val query = "fields game_id, hastily, normally, completely; where game_id = $gameId; limit 1;"
+            val response = postQuery(IgdbConstants.GAME_TIME_TO_BEATS_API, query)
+            if (!response.status.isSuccess()) return null
+            response.body<List<IgdbTimeToBeat>>().firstOrNull()
+        } catch (e: Exception) {
+            Log.w(TAG, "IGDB time-to-beat failed for game $gameId: ${e.message}")
+            null
+        }
     }
 
     private fun GameInfo.isComplete(): Boolean =
         developer != null && description != null &&
-            !genres.isNullOrEmpty() && releaseDate != null && artCover != null
+            !genres.isNullOrEmpty() && releaseDate != null && artCover != null &&
+            platforms != null
+
+    private fun GameInfo.hasTimeToBeat(): Boolean =
+        timeToBeatHastilyMinutes != null ||
+            timeToBeatNormallyMinutes != null ||
+            timeToBeatCompletelyMinutes != null
+
+    private fun GameInfo.withTimeToBeat(timeToBeat: IgdbTimeToBeat?): GameInfo {
+        if (timeToBeat == null) return this
+        return copy(
+            timeToBeatHastilyMinutes = timeToBeatHastilyMinutes ?: secondsToMinutes(timeToBeat.hastily),
+            timeToBeatNormallyMinutes = timeToBeatNormallyMinutes ?: secondsToMinutes(timeToBeat.normally),
+            timeToBeatCompletelyMinutes = timeToBeatCompletelyMinutes ?: secondsToMinutes(timeToBeat.completely)
+        )
+    }
 
     private fun GameInfo.mergeFromIgdb(igdb: IgdbGame): GameInfo {
         val igdbCover = igdb.cover?.url?.coverUrl()
@@ -134,7 +159,11 @@ class IgdbClient(
             description = description ?: igdb.summary?.takeIf { it.isNotBlank() },
             genres = genres ?: igdb.genreNames(),
             releaseDate = releaseDate ?: igdb.releaseDateText(),
-            artCover = effectiveCover
+            artCover = effectiveCover,
+            platforms = platforms ?: igdb.platforms.names().orEmpty(),
+            gameModes = gameModes ?: igdb.game_modes.names(),
+            themes = themes ?: igdb.themes.names(),
+            rating = rating ?: (igdb.rating ?: igdb.aggregated_rating)?.roundToInt()
         )
     }
 
@@ -146,6 +175,11 @@ class IgdbClient(
 
     private fun IgdbGame.genreNames(): List<String>? {
         val names = genres?.mapNotNull { it.name?.takeIf { n -> n.isNotBlank() } }.orEmpty()
+        return names.takeIf { it.isNotEmpty() }
+    }
+
+    private fun List<IgdbNamed>?.names(): List<String>? {
+        val names = this?.mapNotNull { it.name?.takeIf { n -> n.isNotBlank() } }.orEmpty()
         return names.takeIf { it.isNotEmpty() }
     }
 

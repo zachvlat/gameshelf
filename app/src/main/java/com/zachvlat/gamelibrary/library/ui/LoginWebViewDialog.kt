@@ -34,6 +34,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.zachvlat.gamelibrary.library.model.Store
+import java.util.concurrent.atomic.AtomicBoolean
 
 @Composable
 fun LoginWebViewDialog(
@@ -49,6 +50,8 @@ fun LoginWebViewDialog(
     var eaScrapedJson by remember { mutableStateOf<String?>(null) }
     var ubisoftScrapedJson by remember { mutableStateOf<String?>(null) }
     var jsInjected by remember { mutableStateOf(false) }
+    // Bridges run on a WebView thread; only allow calls while the expected scrape page is loaded.
+    val bridgeAllowed = remember { AtomicBoolean(false) }
 
     val ubisoftScrapeJs = """
         (function() {
@@ -200,7 +203,7 @@ fun LoginWebViewDialog(
                                         class ItchBridge {
                                             @JavascriptInterface
                                             fun onGamesScraped(json: String) {
-                                                scrapedGamesJson = json
+                                                if (bridgeAllowed.get()) scrapedGamesJson = json
                                             }
                                         }
                                         addJavascriptInterface(ItchBridge(), "AndroidItchBridge")
@@ -209,7 +212,7 @@ fun LoginWebViewDialog(
                                         class EaBridge {
                                             @JavascriptInterface
                                             fun onJsonReceived(json: String) {
-                                                eaScrapedJson = json
+                                                if (bridgeAllowed.get()) eaScrapedJson = json
                                             }
                                         }
                                         addJavascriptInterface(EaBridge(), "AndroidEaBridge")
@@ -218,7 +221,7 @@ fun LoginWebViewDialog(
                                         class UbisoftBridge {
                                             @JavascriptInterface
                                             fun onGamesScraped(json: String) {
-                                                ubisoftScrapedJson = json
+                                                if (bridgeAllowed.get()) ubisoftScrapedJson = json
                                             }
                                         }
                                         addJavascriptInterface(UbisoftBridge(), "AndroidUbisoftBridge")
@@ -235,6 +238,7 @@ fun LoginWebViewDialog(
                                 webViewClient = object : WebViewClient() {
                                     override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                                         isLoading = true
+                                        bridgeAllowed.set(false)
                                         when (store) {
                                             Store.ITCH -> {
                                                 if (!url.startsWith("https://itch.io/my-purchases")) {
@@ -254,7 +258,9 @@ fun LoginWebViewDialog(
 
                                     override fun onPageFinished(view: WebView, url: String) {
                                         isLoading = false
+                                        bridgeAllowed.set(false)
                                         if (store == Store.ITCH && url.startsWith("https://itch.io/my-purchases") && !jsInjected) {
+                                            bridgeAllowed.set(true)
                                             jsInjected = true
                                             val itchJs = """
                                                 (function() {
@@ -291,6 +297,7 @@ fun LoginWebViewDialog(
                                             view.evaluateJavascript(itchJs, null)
                                         }
                                         if (store == Store.EA && url.startsWith("https://myaccount.ea.com/am/data/1/order-history") && !jsInjected) {
+                                            bridgeAllowed.set(true)
                                             jsInjected = true
                                             val eaJs = """
                                                 (function() {
@@ -305,6 +312,7 @@ fun LoginWebViewDialog(
                                             view.evaluateJavascript(eaJs, null)
                                         }
                                         if (store == Store.UBISOFT && url.startsWith("https://www.ubisoft.com/en-gb/account/games-activity") && !jsInjected) {
+                                            bridgeAllowed.set(true)
                                             jsInjected = true
                                             view.evaluateJavascript(ubisoftScrapeJs, null)
                                         }
@@ -313,6 +321,7 @@ fun LoginWebViewDialog(
 
                                     override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
                                         if (store == Store.UBISOFT && url.startsWith("https://www.ubisoft.com/en-gb/account/games-activity") && !jsInjected) {
+                                            bridgeAllowed.set(true)
                                             jsInjected = true
                                             view.evaluateJavascript(ubisoftScrapeJs, null)
                                         }

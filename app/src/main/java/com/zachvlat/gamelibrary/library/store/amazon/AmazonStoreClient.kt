@@ -56,11 +56,6 @@ class AmazonStoreClient(
         tokenStorage.saveToken(store.name, "serial", serial)
         tokenStorage.saveToken(store.name, "client_id", clientId)
 
-        println("[Amazon] Serial: $serial")
-        println("[Amazon] ClientId (hex): $clientId")
-        println("[Amazon] Verifier: $codeVerifier")
-        println("[Amazon] Challenge: $codeChallenge")
-
         val authUrl = buildString {
             append(AmazonConstants.AUTH_BASE_URL)
             append("?openid.ns=http://specs.openid.net/auth/2.0")
@@ -80,8 +75,6 @@ class AmazonStoreClient(
             append("&pageId=${AmazonConstants.ASSOC_HANDLE}")
             append("&openid.oa2.code_challenge=$codeChallenge")
         }
-
-        println("[Amazon] Auth URL: $authUrl")
         return LoginData(url = authUrl)
     }
 

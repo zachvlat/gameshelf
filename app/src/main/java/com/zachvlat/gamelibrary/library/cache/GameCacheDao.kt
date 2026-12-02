@@ -12,14 +12,20 @@ interface GameCacheDao {
     @Query("SELECT * FROM cached_games WHERE store = :store ORDER BY title ASC")
     suspend fun getGamesForStore(store: String): List<CachedGame>
 
-    @Query("SELECT * FROM cached_games ORDER BY title ASC")
-    suspend fun getAllGames(): List<CachedGame>
+    @Query("SELECT * FROM cached_games WHERE store = :store AND app_name = :appName LIMIT 1")
+    suspend fun getGame(store: String, appName: String): CachedGame?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertGames(games: List<CachedGame>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertGame(game: CachedGame)
+
+    @Query("DELETE FROM cached_games WHERE store = :store AND app_name = :appName")
+    suspend fun deleteGame(store: String, appName: String)
+
+    @Query("SELECT COUNT(*) FROM cached_games WHERE store = :store AND app_name = :appName")
+    suspend fun countGame(store: String, appName: String): Int
 
     @Query("DELETE FROM cached_games WHERE store = :store")
     suspend fun deleteGamesForStore(store: String)

@@ -7,7 +7,7 @@ import com.zachvlat.gamelibrary.library.model.Store
 import com.zachvlat.gamelibrary.library.store.StoreClient
 
 class ManualStoreClient(
-    private val cache: LibraryCache
+    private val cacheProvider: () -> LibraryCache
 ) : StoreClient {
 
     override val store: Store get() = Store.MANUAL
@@ -21,7 +21,7 @@ class ManualStoreClient(
     override suspend fun completeLogin(authCode: String): Boolean = false
 
     override suspend fun refreshLibrary(): List<GameInfo> {
-        return cache.getCachedGames(Store.MANUAL, ttlMs = Long.MAX_VALUE) ?: emptyList()
+        return cacheProvider().getCachedGames(Store.MANUAL, ttlMs = Long.MAX_VALUE) ?: emptyList()
     }
 
     override suspend fun logout() {

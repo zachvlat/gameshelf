@@ -7,14 +7,12 @@ import com.zachvlat.gamelibrary.library.model.LoginData
 import com.zachvlat.gamelibrary.library.model.Store
 import com.zachvlat.gamelibrary.library.store.StoreClient
 import com.zachvlat.gamelibrary.library.util.ItchConstants
-import io.ktor.client.HttpClient
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 class ItchStoreClient(
-    private val httpClient: HttpClient,
     private val tokenStorage: TokenStorage
 ) : StoreClient {
 

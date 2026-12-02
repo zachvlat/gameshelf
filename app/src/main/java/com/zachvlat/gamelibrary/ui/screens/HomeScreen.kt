@@ -292,15 +292,9 @@ fun HomeScreen(
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         var query by remember { mutableStateOf("") }
 
-        val allGameList = remember(games) {
-            games.entries.flatMap { (store, list) ->
-                list.map { it }
-            }
-        }
-
-        val results = remember(query, allGameList) {
+        val results = remember(query, allGamesList) {
             if (query.length < 3) emptyList()
-            else allGameList.filter { it.title.contains(query, ignoreCase = true) }
+            else allGamesList.filter { it.title.contains(query, ignoreCase = true) }
         }
 
         ModalBottomSheet(

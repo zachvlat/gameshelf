@@ -207,7 +207,8 @@ class SteamStoreClient(
             canRunOffline = false,
             storeUrl = "https://store.steampowered.com/app/$appId",
             isLinuxNative = false,
-            isMacNative = false
+            isMacNative = false,
+            playtimeMinutes = playtime_forever?.takeIf { it > 0 }
         )
     }
 }

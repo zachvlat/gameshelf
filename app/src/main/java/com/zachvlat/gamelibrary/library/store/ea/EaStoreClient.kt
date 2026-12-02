@@ -7,19 +7,58 @@ import com.zachvlat.gamelibrary.library.model.LoginData
 import com.zachvlat.gamelibrary.library.model.Store
 import com.zachvlat.gamelibrary.library.store.StoreClient
 import com.zachvlat.gamelibrary.library.util.EaConstants
-import io.ktor.client.HttpClient
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.encodeToString
 
 private val eaJson = Json { ignoreUnknownKeys = true }
 
 class EaStoreClient(
-    private val httpClient: HttpClient,
     private val tokenStorage: TokenStorage
 ) : StoreClient {
 
     companion object {
         private const val TAG = "EaStoreClient"
         private const val KEY_ORDER_JSON = "order_json"
+
+        internal fun parseGames(response: EaOrderHistoryResponse): List<GameInfo> {
+            val orders = response.result?.orders ?: return emptyList()
+            val seen = mutableSetOf<String>()
+            val games = mutableListOf<GameInfo>()
+
+            for (order in orders) {
+                if (order.status != "Completed") continue
+                for (item in order.items) {
+                    if (item.itemType != "SALES") continue
+                    if (item.status != "FULFILLED") continue
+                    val name = item.name ?: continue
+                    val key = name.lowercase().trim()
+                    if (!seen.add(key)) continue
+                    games.add(item.toGameInfo(name, order.date))
+                }
+            }
+
+            return games
+        }
+
+        private fun EaOrderItem.toGameInfo(title: String, releaseDate: String?): GameInfo {
+            return GameInfo(
+                store = Store.EA,
+                appName = "ea_${title.lowercase().replace("[^a-z0-9]+".toRegex(), "_")}",
+                title = title,
+                developer = "Electronic Arts",
+                description = null,
+                artCover = thumbnail,
+                artSquare = null,
+                artLogo = null,
+                artBackground = null,
+                releaseDate = releaseDate,
+                genres = null,
+                canRunOffline = false,
+                storeUrl = null,
+                isLinuxNative = false,
+                isMacNative = false
+            )
+        }
     }
 
     override val store: Store get() = Store.EA
@@ -39,7 +78,7 @@ class EaStoreClient(
         return try {
             val response = eaJson.decodeFromString<EaOrderHistoryResponse>(jsonData)
             val games = parseGames(response)
-            tokenStorage.saveToken(store.name, KEY_ORDER_JSON, jsonData)
+            tokenStorage.saveToken(store.name, KEY_ORDER_JSON, eaJson.encodeToString(games))
             cachedGames = games
             Log.d(TAG, "Successfully imported ${games.size} games")
             true
@@ -65,56 +104,23 @@ class EaStoreClient(
         val json = tokenStorage.getToken(store.name, KEY_ORDER_JSON)
         if (json != null) {
             try {
-                val response = eaJson.decodeFromString<EaOrderHistoryResponse>(json)
-                cachedGames = parseGames(response)
+                cachedGames = eaJson.decodeFromString<List<GameInfo>>(json)
                 Log.d(TAG, "Loaded ${cachedGames!!.size} games from storage")
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to decode stored EA JSON: ${e.message}", e)
-                tokenStorage.clearTokens(store.name)
-                cachedGames = null
+                // Older versions stored the full order history; convert it once.
+                try {
+                    val response = eaJson.decodeFromString<EaOrderHistoryResponse>(json)
+                    cachedGames = parseGames(response)
+                    tokenStorage.saveToken(store.name, KEY_ORDER_JSON, eaJson.encodeToString(cachedGames!!))
+                    Log.d(TAG, "Migrated ${cachedGames!!.size} games from stored order history")
+                } catch (legacy: Exception) {
+                    Log.e(TAG, "Failed to decode stored EA JSON: ${legacy.message}", legacy)
+                    tokenStorage.clearTokens(store.name)
+                    cachedGames = null
+                }
             }
         } else {
             cachedGames = null
         }
-    }
-
-    private fun parseGames(response: EaOrderHistoryResponse): List<GameInfo> {
-        val orders = response.result?.orders ?: return emptyList()
-        val seen = mutableSetOf<String>()
-        val games = mutableListOf<GameInfo>()
-
-        for (order in orders) {
-            if (order.status != "Completed") continue
-            for (item in order.items) {
-                if (item.itemType != "SALES") continue
-                if (item.status != "FULFILLED") continue
-                val name = item.name ?: continue
-                val key = name.lowercase().trim()
-                if (!seen.add(key)) continue
-                games.add(item.toGameInfo(name, order.date))
-            }
-        }
-
-        return games
-    }
-
-    private fun EaOrderItem.toGameInfo(title: String, releaseDate: String?): GameInfo {
-        return GameInfo(
-            store = Store.EA,
-            appName = "ea_${title.lowercase().replace("[^a-z0-9]+".toRegex(), "_")}",
-            title = title,
-            developer = "Electronic Arts",
-            description = null,
-            artCover = thumbnail,
-            artSquare = null,
-            artLogo = null,
-            artBackground = null,
-            releaseDate = releaseDate,
-            genres = null,
-            canRunOffline = false,
-            storeUrl = null,
-            isLinuxNative = false,
-            isMacNative = false
-        )
     }
 }

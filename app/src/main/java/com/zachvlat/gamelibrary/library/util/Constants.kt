@@ -56,4 +56,5 @@ object UbisoftConstants {
 object IgdbConstants {
     const val TOKEN_URL = "https://id.twitch.tv/oauth2/token"
     const val GAMES_API = "https://api.igdb.com/v4/games"
+    const val GAME_TIME_TO_BEATS_API = "https://api.igdb.com/v4/game_time_to_beats"
 }

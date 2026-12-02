@@ -17,7 +17,20 @@ data class IgdbGame(
     val first_release_date: Long? = null,
     val cover: IgdbCover? = null,
     val involved_companies: List<IgdbInvolvedCompany>? = null,
-    val genres: List<IgdbGenre>? = null
+    val genres: List<IgdbNamed>? = null,
+    val platforms: List<IgdbNamed>? = null,
+    val game_modes: List<IgdbNamed>? = null,
+    val themes: List<IgdbNamed>? = null,
+    val rating: Double? = null,
+    val aggregated_rating: Double? = null
+)
+
+@Serializable
+data class IgdbTimeToBeat(
+    val game_id: Long = 0,
+    val hastily: Int? = null,
+    val normally: Int? = null,
+    val completely: Int? = null
 )
 
 @Serializable
@@ -37,6 +50,6 @@ data class IgdbCompany(
 )
 
 @Serializable
-data class IgdbGenre(
+data class IgdbNamed(
     val name: String? = null
 )

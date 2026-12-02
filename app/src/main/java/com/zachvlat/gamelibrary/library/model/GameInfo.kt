@@ -1,5 +1,8 @@
 package com.zachvlat.gamelibrary.library.model
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 data class GameInfo(
     val store: Store,
     val appName: String,
@@ -15,5 +18,15 @@ data class GameInfo(
     val canRunOffline: Boolean,
     val storeUrl: String?,
     val isLinuxNative: Boolean,
-    val isMacNative: Boolean
+    val isMacNative: Boolean,
+    val playtimeMinutes: Int? = null,
+    val playtimeText: String? = null,
+    val lastPlayedText: String? = null,
+    val rating: Int? = null,
+    val platforms: List<String>? = null,
+    val gameModes: List<String>? = null,
+    val themes: List<String>? = null,
+    val timeToBeatHastilyMinutes: Int? = null,
+    val timeToBeatNormallyMinutes: Int? = null,
+    val timeToBeatCompletelyMinutes: Int? = null
 )

@@ -7,13 +7,11 @@ import com.zachvlat.gamelibrary.library.model.LoginData
 import com.zachvlat.gamelibrary.library.model.Store
 import com.zachvlat.gamelibrary.library.store.StoreClient
 import com.zachvlat.gamelibrary.library.util.UbisoftConstants
-import io.ktor.client.HttpClient
 import kotlinx.serialization.json.Json
 
 private val ubisoftJson = Json { ignoreUnknownKeys = true }
 
 class UbisoftStoreClient(
-    private val httpClient: HttpClient,
     private val tokenStorage: TokenStorage
 ) : StoreClient {
 
@@ -76,25 +74,28 @@ class UbisoftStoreClient(
             cachedGames = null
         }
     }
+}
 
-    private fun UbisoftGameData.toGameInfo(): GameInfo {
-        val sanitized = name.lowercase().replace("[^a-z0-9]+".toRegex(), "_").trim('_')
-        return GameInfo(
-            store = Store.UBISOFT,
-            appName = "ubisoft_$sanitized",
-            title = name,
-            developer = null,
-            description = null,
-            artCover = cover,
-            artSquare = null,
-            artLogo = null,
-            artBackground = null,
-            releaseDate = null,
-            genres = null,
-            canRunOffline = false,
-            storeUrl = null,
-            isLinuxNative = false,
-            isMacNative = false
-        )
-    }
+internal fun UbisoftGameData.toGameInfo(): GameInfo {
+    val sanitized = name.lowercase().replace("[^a-z0-9]+".toRegex(), "_").trim('_')
+    return GameInfo(
+        store = Store.UBISOFT,
+        appName = "ubisoft_$sanitized",
+        title = name,
+        developer = null,
+        description = null,
+        artCover = cover,
+        artSquare = null,
+        artLogo = null,
+        artBackground = null,
+        releaseDate = null,
+        genres = null,
+        canRunOffline = false,
+        storeUrl = null,
+        isLinuxNative = false,
+        isMacNative = false,
+        playtimeText = playTime?.takeIf { it.isNotBlank() },
+        lastPlayedText = lastPlayed?.takeIf { it.isNotBlank() },
+        platforms = platform?.takeIf { it.isNotBlank() }?.let { listOf(it) }
+    )
 }

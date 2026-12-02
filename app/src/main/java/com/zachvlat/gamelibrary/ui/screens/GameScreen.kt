@@ -42,6 +42,7 @@ import coil.request.ImageRequest
 import com.zachvlat.gamelibrary.library.GameLibrary
 import com.zachvlat.gamelibrary.library.model.GameInfo
 import com.zachvlat.gamelibrary.library.model.NowPlayingInfo
+import com.zachvlat.gamelibrary.library.util.formatMinutes
 
 @Composable
 fun GameScreen(
@@ -112,15 +113,27 @@ fun GameScreen(
         Spacer(Modifier.height(16.dp))
 
         MetadataRow("Store", displayGame.store.name)
-        val metadataDeveloper = displayGame.developer
+        val metadataDeveloper = displayGame.developer?.takeIf { it.isNotBlank() }
         if (metadataDeveloper != null) MetadataRow("Developer", metadataDeveloper)
-        val releaseDate = displayGame.releaseDate
+        val releaseDate = displayGame.releaseDate?.takeIf { it.isNotBlank() }
         if (releaseDate != null) MetadataRow("Release Date", releaseDate)
         val genres = displayGame.genres
         if (genres != null && genres.isNotEmpty()) MetadataRow("Genres", genres.joinToString(", "))
-        MetadataRow("Offline Play", if (displayGame.canRunOffline) "Supported" else "Not supported")
-        MetadataRow("Linux", if (displayGame.isLinuxNative) "Native" else "Not supported")
-        MetadataRow("Mac", if (displayGame.isMacNative) "Native" else "Not supported")
+        val platforms = displayGame.platforms
+        if (platforms != null && platforms.isNotEmpty()) MetadataRow("Platforms", platforms.joinToString(", "))
+        val gameModes = displayGame.gameModes
+        if (gameModes != null && gameModes.isNotEmpty()) MetadataRow("Game modes", gameModes.joinToString(", "))
+        val themes = displayGame.themes
+        if (themes != null && themes.isNotEmpty()) MetadataRow("Themes", themes.joinToString(", "))
+        displayGame.rating?.let { MetadataRow("Rating", "$it/100") }
+        val playtime = formatMinutes(displayGame.playtimeMinutes)
+            ?: displayGame.playtimeText?.takeIf { it.isNotBlank() }
+        if (playtime != null) MetadataRow("Playtime", playtime)
+        val lastPlayed = displayGame.lastPlayedText?.takeIf { it.isNotBlank() }
+        if (lastPlayed != null) MetadataRow("Last played", lastPlayed)
+        formatMinutes(displayGame.timeToBeatHastilyMinutes)?.let { MetadataRow("Main story", it) }
+        formatMinutes(displayGame.timeToBeatNormallyMinutes)?.let { MetadataRow("Main + extras", it) }
+        formatMinutes(displayGame.timeToBeatCompletelyMinutes)?.let { MetadataRow("Completionist", it) }
         val storeUrl = displayGame.storeUrl
         if (storeUrl != null) {
             val uriHandler = LocalUriHandler.current

@@ -13,8 +13,12 @@ val envProps = Properties().apply {
         envFile.inputStream().use { load(it) }
     }
 }
-val twitchClientId = envProps.getProperty("TWITCH_CLIENT_ID") ?: ""
-val twitchClientSecret = envProps.getProperty("TWITCH_CLIENT_SECRET") ?: ""
+val twitchClientId = envProps.getProperty("IGDB_CLIENT_ID")
+    ?: envProps.getProperty("TWITCH_CLIENT_ID")
+    ?: ""
+val twitchClientSecret = envProps.getProperty("IGDB_CLIENT_SECRET")
+    ?: envProps.getProperty("TWITCH_CLIENT_SECRET")
+    ?: ""
 
 android {
     namespace = "com.zachvlat.gamelibrary"
@@ -35,9 +39,12 @@ android {
 
     buildTypes {
         release {
-            optimization {
-                enable = false
-            }
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
     compileOptions {

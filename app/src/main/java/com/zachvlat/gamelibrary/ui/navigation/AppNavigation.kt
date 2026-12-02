@@ -55,6 +55,7 @@ import com.zachvlat.gamelibrary.ui.screens.HomeScreen
 import com.zachvlat.gamelibrary.ui.screens.ManualGameFormScreen
 import com.zachvlat.gamelibrary.ui.screens.SettingsScreen
 import com.zachvlat.gamelibrary.ui.screens.StoreScreen
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 private sealed class DrawerItem(
@@ -106,22 +107,26 @@ fun AppNavigation(library: GameLibrary) {
     var refreshKey by remember { mutableStateOf(0) }
 
     LaunchedEffect(refreshKey) {
-        for (store in Store.entries) {
-            try {
-                val cached = library.getGamesForStore(store, forceRefresh = false)
-                if (cached.isNotEmpty()) {
-                    when (store) {
-                        Store.GOG -> gogGames = cached
-                        Store.EPIC -> epicGames = cached
-                        Store.AMAZON -> amazonGames = cached
-                        Store.STEAM -> steamGames = cached
-                        Store.ITCH -> itchGames = cached
-                        Store.EA -> eaGames = cached
-                        Store.MANUAL -> manualGames = cached
-                        Store.UBISOFT -> ubisoftGames = cached
-                    }
+        coroutineScope {
+            for (store in Store.entries) {
+                launch {
+                    try {
+                        val cached = library.getGamesForStore(store, forceRefresh = false)
+                        if (cached.isNotEmpty()) {
+                            when (store) {
+                                Store.GOG -> gogGames = cached
+                                Store.EPIC -> epicGames = cached
+                                Store.AMAZON -> amazonGames = cached
+                                Store.STEAM -> steamGames = cached
+                                Store.ITCH -> itchGames = cached
+                                Store.EA -> eaGames = cached
+                                Store.MANUAL -> manualGames = cached
+                                Store.UBISOFT -> ubisoftGames = cached
+                            }
+                        }
+                    } catch (_: Exception) { }
                 }
-            } catch (_: Exception) { }
+            }
         }
     }
 
@@ -316,8 +321,10 @@ fun AppNavigation(library: GameLibrary) {
                         library = library,
                         onSaved = {
                             scope.launch {
-                                val updated = library.getGamesForStore(Store.MANUAL, forceRefresh = true)
-                                manualGames = updated
+                                try {
+                                    val updated = library.getGamesForStore(Store.MANUAL, forceRefresh = true)
+                                    manualGames = updated
+                                } catch (_: Exception) { }
                             }
                             navController.popBackStack()
                         },
@@ -338,8 +345,10 @@ fun AppNavigation(library: GameLibrary) {
                             existingGame = game,
                             onSaved = {
                                 scope.launch {
-                                    val updated = library.getGamesForStore(Store.MANUAL, forceRefresh = true)
-                                    manualGames = updated
+                                    try {
+                                        val updated = library.getGamesForStore(Store.MANUAL, forceRefresh = true)
+                                        manualGames = updated
+                                    } catch (_: Exception) { }
                                 }
                                 navController.popBackStack()
                             },

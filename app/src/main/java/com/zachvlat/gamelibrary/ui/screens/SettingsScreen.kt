@@ -55,6 +55,8 @@ fun SettingsScreen(
                     statusMessage = "Database exported successfully"
                 } catch (e: Exception) {
                     statusMessage = "Export failed: ${e.message}"
+                } finally {
+                    library.recreateCache(context)
                 }
             }
         }
@@ -68,11 +70,12 @@ fun SettingsScreen(
                 statusMessage = null
                 try {
                     importDatabase(context, uri)
-                    library.recreateCache(context)
                     onDatabaseImported()
                     statusMessage = "Database imported successfully"
                 } catch (e: Exception) {
                     statusMessage = "Import failed: ${e.message}"
+                } finally {
+                    library.recreateCache(context)
                 }
             }
         }
@@ -137,6 +140,8 @@ fun SettingsScreen(
 
 private suspend fun exportDatabase(context: Context, uri: Uri) {
     withContext(Dispatchers.IO) {
+        // Closing Room checkpoints the WAL, so the copied file is complete.
+        AppDatabase.closeAndClearInstance()
         val dbFile = context.getDatabasePath("heroic_library_cache")
         if (!dbFile.exists()) throw IOException("Database file not found")
 
@@ -150,20 +155,56 @@ private suspend fun exportDatabase(context: Context, uri: Uri) {
 
 private suspend fun importDatabase(context: Context, uri: Uri) {
     withContext(Dispatchers.IO) {
-        AppDatabase.closeAndClearInstance()
-
         val dbFile = context.getDatabasePath("heroic_library_cache")
-
         dbFile.parentFile?.mkdirs()
+        val temp = File.createTempFile("gameshelf_import", ".db", context.cacheDir)
 
-        dbFile.delete()
-        File(dbFile.parentFile, "${dbFile.name}-wal").delete()
-        File(dbFile.parentFile, "${dbFile.name}-shm").delete()
+        try {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                temp.outputStream().use { output -> input.copyTo(output) }
+            } ?: throw IOException("Cannot open input stream")
 
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            dbFile.outputStream().use { output ->
-                input.copyTo(output)
+            validateDatabase(temp)
+
+            AppDatabase.closeAndClearInstance()
+            val old = File(dbFile.parentFile, "${dbFile.name}.old")
+            old.delete()
+            if (dbFile.exists() && !dbFile.renameTo(old)) {
+                throw IOException("Cannot back up current database")
             }
-        } ?: throw IOException("Cannot open input stream")
+            try {
+                if (!temp.renameTo(dbFile)) {
+                    temp.copyTo(dbFile, overwrite = true)
+                    temp.delete()
+                }
+                File(dbFile.parentFile, "${dbFile.name}-wal").delete()
+                File(dbFile.parentFile, "${dbFile.name}-shm").delete()
+                old.delete()
+            } catch (e: Exception) {
+                dbFile.delete()
+                if (old.exists()) old.renameTo(dbFile)
+                throw e
+            }
+        } finally {
+            temp.delete()
+        }
+    }
+}
+
+private fun validateDatabase(file: File) {
+    val db = android.database.sqlite.SQLiteDatabase.openDatabase(
+        file.path,
+        null,
+        android.database.sqlite.SQLiteDatabase.OPEN_READONLY
+    )
+    try {
+        db.rawQuery(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='cached_games'",
+            null
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) throw IOException("Not a GameShelf database")
+        }
+    } finally {
+        db.close()
     }
 }

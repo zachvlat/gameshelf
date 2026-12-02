@@ -60,6 +60,7 @@ import com.zachvlat.gamelibrary.library.model.GameInfo
 import com.zachvlat.gamelibrary.library.model.Store
 import com.zachvlat.gamelibrary.library.store.steam.SteamKeyTestResult
 import com.zachvlat.gamelibrary.library.ui.ItchAutoSyncWebViewDialog
+import com.zachvlat.gamelibrary.library.util.formatMinutes
 import com.zachvlat.gamelibrary.library.ui.LoginWebViewDialog
 import kotlinx.coroutines.launch
 
@@ -214,7 +215,8 @@ fun StoreScreen(
                                             try {
                                                 val result = library.getGamesForStore(
                                                     Store.MANUAL,
-                                                    forceRefresh = true
+                                                    forceRefresh = true,
+                                                    awaitEnrichment = true
                                                 )
                                                 onGamesUpdated(result)
                                             } catch (e: Exception) {
@@ -755,6 +757,14 @@ private fun GameCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
             )
+            (formatMinutes(game.playtimeMinutes) ?: game.playtimeText?.takeIf { it.isNotBlank() })?.let {
+                Text(
+                    text = "Played $it",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 6.dp)
+                )
+            }
             if (onEdit != null || onDelete != null) {
                 Row(
                     modifier = Modifier

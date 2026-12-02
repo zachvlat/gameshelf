@@ -19,26 +19,28 @@ class LibraryCache(private val database: AppDatabase) {
         return dao.getGamesForStore(store.name).map { it.toGameInfo() }
     }
 
-    suspend fun getCachedAllGames(ttlMs: Long = DEFAULT_TTL_MS): Map<Store, List<GameInfo>>? {
-        val games = dao.getAllGames()
-        if (games.isEmpty()) return null
-        val byStore = games.groupBy { Store.valueOf(it.store) }
-        val allFresh = byStore.all { (_, list) ->
-            val lastFetched = list.maxOfOrNull { it.lastFetchedAt } ?: return@all true
-            System.currentTimeMillis() - lastFetched <= ttlMs
-        }
-        if (!allFresh) return null
-        return byStore.mapValues { (_, list) -> list.map { it.toGameInfo() } }
+    suspend fun cacheGames(store: Store, games: List<GameInfo>): List<GameInfo> {
+        val now = System.currentTimeMillis()
+        val existing = dao.getGamesForStore(store.name).associateBy { it.appName }
+        val merged = games.map { it.mergeMissingFrom(existing[it.appName]?.toGameInfo()) }
+        dao.replaceGamesForStore(store.name, merged.map { it.toCachedGame(now) })
+        return merged
     }
 
-    suspend fun cacheGames(store: Store, games: List<GameInfo>) {
-        val now = System.currentTimeMillis()
-        val cachedGames = games.map { it.toCachedGame(now) }
-        dao.replaceGamesForStore(store.name, cachedGames)
+    suspend fun getGame(store: Store, appName: String): GameInfo? {
+        return dao.getGame(store.name, appName)?.toGameInfo()
     }
 
     suspend fun updateGame(game: GameInfo) {
         dao.insertGame(game.toCachedGame(System.currentTimeMillis()))
+    }
+
+    suspend fun deleteGame(store: Store, appName: String) {
+        dao.deleteGame(store.name, appName)
+    }
+
+    suspend fun hasGame(store: Store, appName: String): Boolean {
+        return dao.countGame(store.name, appName) > 0
     }
 
     suspend fun invalidate(store: Store) {
@@ -48,6 +50,31 @@ class LibraryCache(private val database: AppDatabase) {
     suspend fun invalidateAll() {
         dao.deleteAll()
     }
+}
+
+internal fun GameInfo.mergeMissingFrom(old: GameInfo?): GameInfo {
+    if (old == null) return this
+    return copy(
+        developer = developer ?: old.developer,
+        description = description ?: old.description,
+        artCover = artCover ?: old.artCover,
+        artSquare = artSquare ?: old.artSquare,
+        artLogo = artLogo ?: old.artLogo,
+        artBackground = artBackground ?: old.artBackground,
+        releaseDate = releaseDate ?: old.releaseDate,
+        genres = genres?.takeUnless { it.isEmpty() } ?: old.genres,
+        storeUrl = storeUrl ?: old.storeUrl,
+        playtimeMinutes = playtimeMinutes ?: old.playtimeMinutes,
+        playtimeText = playtimeText?.takeUnless { it.isBlank() } ?: old.playtimeText,
+        lastPlayedText = lastPlayedText?.takeUnless { it.isBlank() } ?: old.lastPlayedText,
+        rating = rating ?: old.rating,
+        platforms = platforms?.takeUnless { it.isEmpty() } ?: old.platforms,
+        gameModes = gameModes?.takeUnless { it.isEmpty() } ?: old.gameModes,
+        themes = themes?.takeUnless { it.isEmpty() } ?: old.themes,
+        timeToBeatHastilyMinutes = timeToBeatHastilyMinutes ?: old.timeToBeatHastilyMinutes,
+        timeToBeatNormallyMinutes = timeToBeatNormallyMinutes ?: old.timeToBeatNormallyMinutes,
+        timeToBeatCompletelyMinutes = timeToBeatCompletelyMinutes ?: old.timeToBeatCompletelyMinutes
+    )
 }
 
 private fun CachedGame.toGameInfo(): GameInfo {
@@ -66,7 +93,17 @@ private fun CachedGame.toGameInfo(): GameInfo {
         canRunOffline = canRunOffline,
         storeUrl = storeUrl,
         isLinuxNative = isLinuxNative,
-        isMacNative = isMacNative
+        isMacNative = isMacNative,
+        playtimeMinutes = playtimeMinutes,
+        playtimeText = playtimeText,
+        lastPlayedText = lastPlayedText,
+        rating = rating,
+        platforms = platforms?.split(",")?.filter { it.isNotBlank() },
+        gameModes = gameModes?.split(",")?.filter { it.isNotBlank() },
+        themes = themes?.split(",")?.filter { it.isNotBlank() },
+        timeToBeatHastilyMinutes = timeToBeatHastilyMinutes,
+        timeToBeatNormallyMinutes = timeToBeatNormallyMinutes,
+        timeToBeatCompletelyMinutes = timeToBeatCompletelyMinutes
     )
 }
 
@@ -88,6 +125,16 @@ private fun GameInfo.toCachedGame(fetchedAt: Long): CachedGame {
         storeUrl = storeUrl,
         isLinuxNative = isLinuxNative,
         isMacNative = isMacNative,
+        playtimeMinutes = playtimeMinutes,
+        playtimeText = playtimeText,
+        lastPlayedText = lastPlayedText,
+        rating = rating,
+        platforms = platforms?.joinToString(","),
+        gameModes = gameModes?.joinToString(","),
+        themes = themes?.joinToString(","),
+        timeToBeatHastilyMinutes = timeToBeatHastilyMinutes,
+        timeToBeatNormallyMinutes = timeToBeatNormallyMinutes,
+        timeToBeatCompletelyMinutes = timeToBeatCompletelyMinutes,
         lastFetchedAt = fetchedAt
     )
 }
